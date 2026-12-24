@@ -40,10 +40,11 @@
 </div>
 <dialog id="set" aria-labelledby="setT"><div class="sheet">
   <div class="top"><h2 id="setT">Settings</h2><button id="setX">Done</button></div>
-  <fieldset><legend>Answer on</legend><div class="seg"><label><input type="radio" name="mode" value="keys">Screen keys</label><label><input type="radio" name="mode" value="own">My own piano</label></div><small>With your own piano, you play each note there and then say if you got it. The app does not listen.</small></fieldset>
+  <fieldset><legend>Answer on</legend><div class="seg"><label><input type="radio" name="mode" value="keys">Screen keys</label><label><input type="radio" name="mode" value="own">My own piano</label></div><small>With your own piano, the app listens through the microphone and tells you if you got it. Nothing is recorded or sent anywhere.</small></fieldset>
   <fieldset><legend>Session length</legend><div class="seg"><label><input type="radio" name="mins" value="1">1 min</label><label><input type="radio" name="mins" value="2">2 min</label><label><input type="radio" name="mins" value="5">5 min</label></div></fieldset>
   <fieldset><legend>Sound</legend><div class="seg"><label><input type="radio" name="sound" value="on">On</label><label><input type="radio" name="sound" value="off">Off</label></div></fieldset>
   <fieldset><legend>Appearance</legend><div class="seg"><label><input type="radio" name="theme" value="auto">Match device</label><label><input type="radio" name="theme" value="light">Light</label><label><input type="radio" name="theme" value="dark">Dark</label></div></fieldset>
+  <div class="row" id="tuneRow" hidden><span>Match my piano<small>Play middle C once, to follow its tuning</small></span><button id="doTune">Start</button></div>
   <div class="row"><span>Check what I know<small>All 30 notes once, about a minute</small></span><button id="doCheck">Start</button></div>
   <div class="row" id="moveRow"><span>Move to another device<small id="moveSay">Makes a link that carries your progress</small></span><button id="doMove">Get link</button></div>
   <div class="row"><span>Start over<small id="wipeSay">Erases your progress on this device</small></span><button id="doWipe" class="warn">Erase</button></div>
@@ -52,6 +53,7 @@
 </div></dialog>
 <script src="glyphs.js"></script>
 <script src="engine.js"></script>
+<script src="listen.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

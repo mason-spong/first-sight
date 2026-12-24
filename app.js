@@ -17,11 +17,12 @@ let canSave = true;
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { canSave = false; } };
 let state = load(KEY);
 if (!state || state.v !== 1 || !state.items) state = null;
-const pref = Object.assign({ mode: 'keys', mins: '2', sound: 'on', theme: 'auto', tip: 0 }, load(PREF));
+const pref = Object.assign({ mode: 'keys', mins: '2', sound: 'on', theme: 'auto', tip: 0, cents: null, self: false }, load(PREF));
 const save = () => {
   store(KEY, state);
   // An iPhone home-screen app starts with empty storage, so its address carries the progress in.
-  if (iOS && !standalone && !framed) history.replaceState(null, '', '#h=' + E.pack(state));
+  // Not while listening: a changed address can make iOS ask for the microphone again.
+  if (iOS && !standalone && !framed && !mic) history.replaceState(null, '', '#h=' + E.pack(state));
 };
 const savePref = () => store(PREF, pref);
 const setTheme = () => pref.theme === 'auto' ? document.documentElement.removeAttribute('data-theme') : document.documentElement.dataset.theme = pref.theme;
@@ -29,7 +30,7 @@ setTheme();
 
 /* ---------- sound: real piano recordings, one every three keys ---------- */
 const BASE = Array.from({ length: 17 }, (_, i) => 36 + 3 * i), SLOT = 3;
-let ctx, buf, ringing;
+let ctx, buf, ringing, mic = null;
 fetch('piano.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => {
   const C = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   return new Promise((ok, no) => new C(1, 1, 44100).decodeAudioData(b, ok, no));
@@ -39,11 +40,11 @@ fetch('piano.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b =
 }).catch(() => {});
 try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch {}
 function wake() {
-  if (pref.sound !== 'on') return;
+  if (pref.sound !== 'on' || listens()) return;
   try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state !== 'running') ctx.resume(); } catch {}
 }
 function play(step) {
-  if (pref.sound !== 'on' || !ctx || !buf) return;
+  if (pref.sound !== 'on' || !ctx || !buf || listens()) return; // your own piano makes the sound
   const m = E.midi(step), i = Math.max(0, Math.min(16, Math.round((m - 36) / 3))), t = ctx.currentTime;
   const s = ctx.createBufferSource(), g = ctx.createGain();
   s.buffer = buf.b; s.playbackRate.value = 2 ** ((m - BASE[i]) / 12); g.gain.value = .9;
@@ -119,7 +120,7 @@ function drawHello() {
 /* ---------- the piano ---------- */
 /* The whole piano is drawn small at the top. The bright window on it is the part shown large below. */
 const LOW = 9, ALL = 52; // white keys below C2, and on a full piano
-const mini = $('mini'), keyEls = [], miniKeys = [];
+const mini = $('mini'), keyEls = [], miniKeys = [], miniAt = {}; // miniAt: every key of the small piano by MIDI number
 let KW = 35, count = 11, target = null, win = 9; // win: the leftmost white key shown large
 (function buildKeys() {
   let s = '';
@@ -131,6 +132,8 @@ let KW = 35, count = 11, target = null, win = 9; // win: the leftmost white key 
   for (let i = 0; i < ALL; i++) m += `<rect class="${i < LOW || i > LOW + 28 ? 'mw off' : 'mw'}" x="${i + .06}" y="0" width=".88" height="10" rx=".12"/>`;
   for (let i = 0; i < ALL - 1; i++) if (![1, 4].includes(i % 7)) m += `<rect class="mk" x="${i + .7}" y="0" width=".6" height="6"/>`;
   mini.querySelector('svg').innerHTML = m;
+  const whole = i => 21 + 12 * Math.floor(i / 7) + [0, 2, 3, 5, 7, 8, 10][i % 7], blacks = mini.querySelectorAll('.mk'); let b = 0;
+  mini.querySelectorAll('.mw').forEach((e, i) => { miniAt[whole(i)] = e; if (i < ALL - 1 && ![1, 4].includes(i % 7)) miniAt[whole(i) + 1] = blacks[b++]; });
   mini.querySelectorAll('.mw').forEach((e, i) => { if (i >= LOW && i <= LOW + 28) miniKeys.push(e); });
 })();
 function sizeKeys() {
@@ -156,7 +159,7 @@ function aim(i, side) {
 const inView = i => { if (i < win || i >= win + count) aim(i, E.BY_ID[q.id].staff); }; // if it was dragged away
 let grab = null;
 mini.addEventListener('pointerdown', ev => {
-  if (ev.button || count === 29) return; ev.preventDefault(); wake();
+  if (ev.button || count === 29 || listens()) return; ev.preventDefault(); wake();
   const at = (ev.clientX - mini.getBoundingClientRect().left) / mini.clientWidth * ALL - LOW;
   if (at < win || at > win + count) slideTo(at - count / 2);
   grab = { at, win }; mini.setPointerCapture && ev.isTrusted && mini.setPointerCapture(ev.pointerId);
@@ -167,7 +170,7 @@ mini.addEventListener('pointermove', ev => {
 });
 for (const t of ['pointerup', 'pointercancel']) mini.addEventListener(t, () => { if (!grab) return; grab = null; piano.classList.remove('dragging'); slideTo(Math.round(win)); });
 const mark = (i, c, on) => { keyEls[i].classList.toggle(c, on); miniKeys[i].classList.toggle(c, on); };
-const clearKeys = () => [...keyEls, ...miniKeys].forEach(e => e.classList.remove('yes', 'no', 'show', 'down'));
+const clearKeys = () => [...keyEls, ...Object.values(miniAt)].forEach(e => e.classList.remove('yes', 'no', 'show', 'down'));
 function flash(i, c, ms) { mark(i, c, true); mark(i, 'down', true); setTimeout(() => { mark(i, c, false); mark(i, 'down', false); }, ms || 240); }
 
 keysEl.addEventListener('pointerdown', ev => {
@@ -194,7 +197,9 @@ function begin(kind) {
   E.start(state);
   const total = kind === 'check' ? 30 : +pref.mins * 60000;
   run = { kind, ses: E.Session(state), left: total, total, times: [], miss: 0, first: true, results: [], list: kind === 'check' ? shuffle(E.ORDER) : null };
-  shown = []; clearExtras();
+  shown = []; clearExtras(); q = null; phase = 'setup';
+  const r = run, ready = listens() ? listen() : null; // has to start inside the tap that began this
+  if (ready) return view('play', () => { say('', ''); ready.then(ok => { if (run !== r) return; !ok ? noMic() : pref.cents === null ? tune() : ask(); }); });
   view('play', () => { say('', pref.mode === 'own' ? '' : matchMedia('(pointer:fine)').matches ? 'Tap its key, or type its letter' : 'Tap its key'); ask(); });
 }
 function shuffle(a) { a = [...a]; for (let i = a.length; --i > 0;) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -205,16 +210,17 @@ function ask() {
   const stale = q && (q.isNew || q.missed); // an explanation of the last note would read as if it were about this one
   q = run.kind === 'check' ? { id: run.list.shift(), isNew: false } : run.ses.next(Date.now());
   const n = E.BY_ID[q.id]; target = n.step;
+  if (run.tuned && q.isNew && target === 14) { run.tuned = false; run.ses.introduced(q.id); return ask(); } // they just played it
   const before = win, opening = run.first; if (opening) piano.classList.add('dragging'); // no slide on the first note
-  aim(target, n.staff); const settle = win !== before && !opening ? 200 : 0; // the clock starts once the keys are in place
+  aim(target, n.staff); const settle = win !== before && !opening && !listens() ? 200 : 0; // the clock starts once the keys are in place
   q.note = put(q.id); place();
   staff.setAttribute('aria-label', where(q.id));
   q.untimed = run.first; run.first = false; const now = q; now.at = performance.now() + settle;
   requestAnimationFrame(() => { now.at = performance.now() + settle; if (opening) requestAnimationFrame(() => piano.classList.remove('dragging')); });
   if (q.isNew) return teach();
-  if (stale) say('', run.kind === 'check' ? `${29 - run.list.length} of 30` : pref.mode === 'own' ? '' : 'Tap its key');
+  if (stale) say('', run.kind === 'check' ? `${29 - run.list.length} of 30` : listens() ? 'Play it' : manual() ? '' : 'Tap its key');
   phase = 'ask'; ownStage('wait');
-  if (run.kind === 'check') { skip.textContent = 'Not sure'; skip.hidden = pref.mode === 'own'; }
+  if (run.kind === 'check') { skip.textContent = 'Not sure'; skip.hidden = manual(); }
   else hintT = setTimeout(hint, 5000);
   tick();
 }
@@ -232,12 +238,12 @@ function hint() { // stuck: offer the nearest anchor to count from
   const rel = E.relation(q.id, state), lm = E.LANDMARKS[q.id];
   if (rel && !lm) { dimTrail(); anchor(rel.anchor, -4.2); }
   say('', lm ? lm[1] : rel ? rel.text : ''); q.hinted = true;
-  if (pref.mode !== 'own') { skip.textContent = 'Show me'; skip.hidden = false; }
+  if (!manual()) { skip.textContent = 'Show me'; skip.hidden = false; }
 }
 const took = ts => Math.max(200, ts - q.at - (pref.mode === 'own' ? 800 : 0)); // playing a real key first takes a little longer
 
 function press(i, ts) {
-  if (!q || phase === 'wait' || phase === 'idle' || pref.mode === 'own') return;
+  if (!q || phase === 'wait' || phase === 'idle' || phase === 'setup' || manual()) return;
   if (phase === 'teach' || phase === 'fix') {
     play(i);
     if (i !== target) { flash(i, 'no'); return; }
@@ -263,14 +269,16 @@ function right(ms) {
   }
   onward(130);
 }
-function wrong(ms, i) {
+const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+function wrong(ms, i, heard) { // heard: the MIDI number, when it came from a real piano
+  if (heard === undefined && i != null) heard = E.midi(i);
   clearTimeout(hintT); clearExtras(); skip.hidden = true;
   const n = E.BY_ID[q.id], name = E.letter(n.step), lm = E.LANDMARKS[q.id], rel = E.relation(q.id, state);
-  const octave = i != null && E.letter(i) === name, played = i == null ? '' : octave ? `Right letter, but ${i < target ? 'too low' : 'too high'}` : `You played ${E.letter(i)}`;
+  const octave = heard !== undefined && NAMES[heard % 12] === name, played = heard === undefined ? '' : octave ? `Right letter, but ${heard < E.midi(target) ? 'too low' : 'too high'}` : `You played ${NAMES[heard % 12]}`;
   q.missed = true; run.miss++;
   if (run.kind === 'check') {
     run.results.push({ id: q.id, right: false, ms }); q.note.el.setAttribute('class', 'note miss');
-    inView(target); mark(target, 'show', true); say(name, played ? '' : `${30 - run.list.length} of 30`, played); return onward(i == null ? 650 : octave ? 1500 : 1000);
+    inView(target); mark(target, 'show', true); say(name, played ? '' : `${30 - run.list.length} of 30`, played); return onward(heard === undefined ? 650 : octave || listens() ? 1500 : 1000);
   }
   run.ses.answer(q.id, false, ms, Date.now()); save();
   phase = 'fix'; dimTrail(); label(q.note, name);
@@ -294,7 +302,7 @@ skip.addEventListener('click', () => { if (phase !== 'ask') return; wake(); play
 
 function finish() {
   phase = 'idle'; clearTimeout(hintT); if (!run) return;
-  const r = run; run = null; q = null; target = null;
+  const r = run; run = null; q = null; target = null; rest();
   if (r.kind === 'check') {
     if (r.results.length) E.applyCheck(state, r.results, Date.now());
   }
@@ -303,11 +311,102 @@ function finish() {
   showMap(r);
 }
 function interrupted() { if (q && phase === 'ask') q.untimed = true; }
-document.addEventListener('visibilitychange', () => { if (document.hidden) interrupted(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { interrupted(); if (mic) { unlisten(); if (run && listens()) lost(); } } });
 
-/* ---------- playing on a real piano ---------- */
+/* ---------- listening to a real piano ---------- */
+/* listen.js works out the notes. This part looks after the microphone and says what is going on. */
+const listens = () => pref.mode === 'own' && !pref.self, manual = () => pref.mode === 'own' && pref.self; // manual: marking it yourself
+let puzzled = 0, quietT, calmT, stopT, lock = null;
+async function listen() {
+  clearTimeout(stopT); puzzled = 0; stayAwake();
+  if (mic && mic.track.readyState === 'live' && mic.ctx.state === 'running') return true;
+  unlisten(); status('Allow the microphone, so the app can hear your piano');
+  const C = window.AudioContext || window.webkitAudioContext;
+  if (!C || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+  let c, stream;
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
+    c = new C(); c.resume();
+    // Call processing is made for voices and wipes out piano notes.
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    if (c.state !== 'running') await Promise.race([c.resume(), new Promise(r => setTimeout(r, 2500))]);
+    if (c.state !== 'running' || !listens()) throw 0;
+    const node = c.createAnalyser(), mute = c.createGain(), d = new Float32Array(c.sampleRate > 30000 ? 32768 : 16384), track = stream.getAudioTracks()[0];
+    node.fftSize = d.length; mute.gain.value = 0;
+    const src = c.createMediaStreamSource(stream); src.connect(node); node.connect(mute).connect(c.destination); // Safari only runs what leads to the output
+    const ear = Ear.Listener(c.sampleRate, e => heard(e, performance.now() - (c.currentTime - e.at) * 1000));
+    ear.cents = pref.cents || 0;
+    const m = { ctx: c, stream, track, src, ear, began: c.currentTime };
+    m.timer = setInterval(() => {
+      if (c.state !== 'running') return;
+      if (c.currentTime - m.began < d.length / c.sampleRate) return; // still filling up
+      node.getFloatTimeDomainData(d); ear.target = run && target !== null ? E.midi(target) : null; ear.feed(d, c.currentTime);
+      own.style.setProperty('--v', Math.min(1, Math.max(0, (Math.log10(ear.level + 1e-7) + 4.2) / 3.2)).toFixed(2));
+    }, 30);
+    track.onended = c.onstatechange = () => { if (mic === m && (track.readyState === 'ended' || c.state !== 'running')) { interrupted(); unlisten(); if (run && listens()) lost(); } };
+    mic = m; status('Listening');
+    setTimeout(() => { if (mic === m && document.hidden) { interrupted(); unlisten(); if (run && listens()) lost(); } }, 3000); // they left while it was starting
+    return true;
+  } catch (e) {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    if (c) c.close().catch(() => {}); calm(); return false;
+  }
+}
+function calm() { // hand the speaker back. Sound started before this can stay very quiet on iPhones, so start afresh.
+  try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch {}
+  if (ctx) { ctx.close().catch(() => {}); ctx = null; ringing = null; }
+}
+function unlisten() {
+  clearTimeout(stopT); clearTimeout(quietT); if (!mic) return;
+  const m = mic; mic = null; clearInterval(m.timer); m.track.onended = m.ctx.onstatechange = null;
+  m.stream.getTracks().forEach(t => t.stop()); m.ctx.close().catch(() => {}); calm(); if (state) save();
+}
+function rest() { // between rounds: keep the microphone for "Go again", but not for long
+  clearTimeout(quietT); clearTimeout(stopT); if (mic) stopT = setTimeout(unlisten, 30000);
+  if (lock) { lock.release().catch(() => {}); lock = null; }
+}
+function stayAwake() { // nobody touches the screen while playing, so it would switch off
+  try { if (navigator.wakeLock && !lock) navigator.wakeLock.request('screen').then(l => { if (!run) return l.release(); lock = l; l.addEventListener('release', () => { if (lock === l) lock = null; }); }).catch(() => {}); } catch {}
+}
+function status(text, ...buttons) {
+  clearTimeout(calmT); if (!listens()) return;
+  const line = document.createElement('p'), dot = document.createElement('i'), t = document.createElement('span'), row = document.createElement('div');
+  t.textContent = text; t.setAttribute('role', 'status'); dot.className = mic ? 'live' : ''; line.append(dot, t);
+  buttons.forEach(([name, fn]) => { const b = document.createElement('button'); b.textContent = name; b.addEventListener('click', fn); row.append(b); });
+  own.replaceChildren(line, ...(buttons.length ? [row] : []));
+}
+const WAYS = [['Mark it myself', () => { pref.self = true; savePref(); unlisten(); begin(run ? run.kind : 'practice'); }], ['Use screen keys', () => { pref.mode = 'keys'; savePref(); unlisten(); wake(); begin(run ? run.kind : 'practice'); }]];
+const listening = () => { status('Listening'); clearTimeout(quietT); quietT = setTimeout(() => { if (mic && run) status('Not hearing your piano. Move the phone closer to it.', ...WAYS); }, 14000); };
+function noMic() { phase = 'setup'; say('', 'The app needs the microphone to hear your piano. Nothing is recorded or sent anywhere.'); status('The microphone is off', ['Try again', () => begin(run.kind)], ...WAYS); }
+function lost() { if (phase === 'ask') clearTimeout(hintT); status('Paused', ['Tap to listen again', async () => { if (await listen()) { if (!run) return; if (phase === 'setup') return begin(run.kind); if (q) q.at = performance.now(); listening(); } else noMic(); }]); }
+function tune() { // pianos drift, so the first note shows how far this one is from standard pitch
+  phase = 'tune'; target = 14; const o = put('t14'); place(); label(o, 'C'); mark(14, 'show', true);
+  staff.setAttribute('aria-label', where('t14')); mic.ear.tuning = true; mic.ear.reset();
+  say('C', 'Any loudness. This matches the app to your piano.', 'Play middle C'); listening();
+}
+function heard(e, ts) {
+  if (!run || !listens()) return;
+  if (e.kind === 'tuned') {
+    pref.cents = Math.round(e.cents); savePref(); if (phase !== 'tune') return;
+    phase = 'wait'; run.tuned = true; clearKeys(); flash(14, 'yes', 900); const o = shown[shown.length - 1]; o.cls = 'right'; o.el.setAttribute('class', 'note right');
+    say('C', 'Your piano comes through clearly.', 'Got it'); listening(); const r = run; return setTimeout(() => { if (run === r) { label(o); ask(); } }, 1200);
+  }
+  if (!['ask', 'teach', 'fix', 'tune'].includes(phase)) return;
+  if (e.kind === 'unsure') { if (q && ts < q.at) return; puzzled++; clearTimeout(quietT); status(phase === 'tune' ? 'Not clear yet. Play middle C once more.' : 'Not sure what that was. Play it once more.', ...(puzzled > 3 ? WAYS : [])); calmT = setTimeout(listening, 4000); return; }
+  if (phase === 'tune' || !q || ts < q.at - 40) return; // struck before this note was on the page
+  puzzled = 0; listening();
+  if (e.kind === 'right') { pref.cents = Math.max(-90, Math.min(90, pref.cents + e.cents * .1)); mic.ear.cents = pref.cents; return press(target, ts); }
+  if (phase === 'ask' && ts - q.at < 250) return;
+  const k = miniAt[e.midi]; if (k) { k.classList.add('no'); setTimeout(() => k.classList.remove('no'), 1600); }
+  if (phase !== 'ask') return status(`That was ${NAMES[e.midi % 12]}`);
+  let i = null; for (let s = 0; s < 29; s++) if (E.midi(s) === e.midi) i = s;
+  buzz([14, 50, 14]); wrong(took(ts), i, e.midi);
+}
+
+/* ---------- playing on a real piano and marking it yourself ---------- */
 function ownStage(s) {
   own.hidden = pref.mode !== 'own'; if (own.hidden) { delete piano.dataset.own; return; }
+  if (listens()) { if (piano.dataset.own !== 'ear') { piano.dataset.own = 'ear'; if (!own.querySelector('p')) status(''); } return; }
   piano.dataset.own = s === 'wait' ? 'wait' : 'shown'; own.textContent = '';
   const add = (html, fn, c) => { const b = document.createElement('button'); b.innerHTML = html; if (c) b.className = c; b.addEventListener('click', fn); own.append(b); return b; };
   if (s === 'wait') add('Play it, then tap here' + (pref.sound === 'on' ? '<small>You will hear the right note</small>' : ''), reveal);
@@ -333,7 +432,7 @@ function grade(ok) {
 document.addEventListener('keydown', ev => {
   if (dlg.open || ev.metaKey || ev.ctrlKey || ev.altKey || app.dataset.view !== 'play' || ev.repeat) return;
   const k = ev.key.toUpperCase();
-  if (pref.mode === 'own') {
+  if (manual()) {
     if (ev.target.closest && ev.target.closest('header')) return;
     if (phase === 'ask' && (k === ' ' || k === 'ENTER')) { ev.preventDefault(); reveal(); }
     else if (phase === 'judge' && k === 'ARROWLEFT') grade(false);
@@ -454,20 +553,22 @@ function drawDays(svg) {
   svg.innerHTML = d.map((x, i) => `<rect x="${i * step}" y="${y(x.ms)}" width="${step * .72}" height="${88 - y(x.ms)}" rx="3" style="fill:${COLORS[x.ms < E.FAST ? 'fast' : x.ms < E.OK ? 'ok' : 'slow']}"/>`).join('')
     + `<text x="0" y="106">${date(d[0].d)}</text>` + (end > 100 ? `<text x="${end}" y="106" text-anchor="end">${date(d[d.length - 1].d)}</text>` : '');
 }
-$('toMap').addEventListener('click', () => { if (run && run.kind === 'check') { run = null; q = null; phase = 'idle'; clearTimeout(hintT); Object.keys(state.items).length > 3 || state.days.length ? showMap() : hello(); } else finish(); });
+$('toMap').addEventListener('click', () => { if (run && run.kind === 'check') { rest(); run = null; q = null; phase = 'idle'; clearTimeout(hintT); Object.keys(state.items).length > 3 || state.days.length ? showMap() : hello(); } else finish(); });
 
 /* ---------- settings ---------- */
 $('toSet').addEventListener('click', () => {
   interrupted(); for (const k of ['mode', 'mins', 'sound', 'theme']) dlg.querySelector(`[name=${k}][value="${pref[k]}"]`).checked = true;
-  $('moveRow').hidden = framed || !state; $('doWipe').textContent = 'Erase'; $('wipeSay').textContent = 'Erases your progress on this device'; $('moveSay').textContent = 'Makes a link that carries your progress'; dlg.showModal();
+  tuneRow(); $('moveRow').hidden = framed || !state; $('doWipe').textContent = 'Erase'; $('wipeSay').textContent = 'Erases your progress on this device'; $('moveSay').textContent = 'Makes a link that carries your progress'; dlg.showModal();
 });
+const tuneRow = () => { $('tuneRow').hidden = pref.mode !== 'own'; };
+$('doTune').addEventListener('click', () => { pref.cents = null; pref.self = false; savePref(); dlg.close(); begin('practice'); });
 $('setX').addEventListener('click', () => dlg.close());
 dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
 dlg.addEventListener('change', e => {
   const { name, value } = e.target; pref[name] = value; savePref();
   if (name === 'theme') setTheme();
   if (name === 'sound') wake();
-  if (name === 'mode' && run) begin(run.kind);
+  if (name === 'mode') { pref.self = false; savePref(); tuneRow(); if (value === 'keys') unlisten(); if (run) begin(run.kind); }
   if (name === 'mins' && run && run.kind === 'practice') { const used = run.total - run.left; run.total = +value * 60000; run.left = Math.max(1000, run.total - used); tick(); }
 });
 $('doCheck').addEventListener('click', () => { dlg.close(); wake(); begin('check'); });
@@ -481,7 +582,7 @@ $('doMove').addEventListener('click', async () => {
 $('doWipe').addEventListener('click', () => {
   if ($('doWipe').textContent === 'Erase') { $('doWipe').textContent = 'Yes, erase'; $('wipeSay').textContent = 'This cannot be undone.'; return; }
   try { localStorage.removeItem(KEY); } catch {}
-  state = null; run = null; q = null; phase = 'idle'; clearTimeout(hintT); if (location.hash) history.replaceState(null, '', location.pathname + location.search); dlg.close(); hello();
+  unlisten(); state = null; run = null; q = null; phase = 'idle'; clearTimeout(hintT); if (location.hash) history.replaceState(null, '', location.pathname + location.search); dlg.close(); hello();
 });
 
 /* ---------- start ---------- */
@@ -497,7 +598,7 @@ function arrive() {
     if (state && E.active(state).some(id => state.items[id].n)) return offer(given);
     state = given; save(); return showMap();
   }
-  if (state) begin('practice'); else hello();
+  if (!state) hello(); else if (listens()) showMap(); else begin('practice'); // the microphone needs a tap first
 }
 function offer(given) {
   const mine = state; state = given; const n = quick(), a = E.active(given).length; state = mine;
