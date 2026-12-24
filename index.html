@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First Sight</title>
+<meta name="description" content="Learn to read piano notes on sight, two minutes at a time.">
+<meta property="og:title" content="First Sight">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://masonspong.com/projects/first-sight/">
+<meta property="og:description" content="Learn to read piano notes on sight, two minutes at a time.">
+<meta property="og:image" content="https://masonspong.com/projects/first-sight/icons/icon-512.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#18181b" media="(prefers-color-scheme:dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="First Sight">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" data-view="boot">
+  <header>
+    <button id="toMap" aria-label="Your progress"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V13M9.3 20V9M14.6 20v-5M20 20V4"/></svg></button>
+    <div class="name">First Sight</div>
+    <div class="time" id="time" role="progressbar" aria-label="Time left" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+    <button id="toSet" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+  </header>
+  <main class="desk">
+    <svg id="staff" role="img" aria-label="Grand staff"></svg>
+    <div class="say" id="say"><b></b><span aria-live="polite"></span><button id="skip" hidden></button></div>
+  </main>
+  <section class="piano" id="piano" aria-label="Piano" hidden>
+    <div class="mini" id="mini" aria-hidden="true"><svg viewBox="0 0 52 10" preserveAspectRatio="none"></svg><i class="dot"></i><i class="shade left"></i><i class="shade right"></i><i class="lens"></i><i class="frame"></i></div>
+    <div class="keys" id="keys" role="group" tabindex="0" aria-label="Piano keys. Type a letter from A to G to answer."><div class="strip" id="strip"></div></div>
+    <div class="own" id="own" hidden></div>
+  </section>
+  <section class="panel" id="panel" hidden></section>
+</div>
+<dialog id="set" aria-labelledby="setT"><div class="sheet">
+  <div class="top"><h2 id="setT">Settings</h2><button id="setX">Done</button></div>
+  <fieldset><legend>Answer on</legend><div class="seg"><label><input type="radio" name="mode" value="keys">Screen keys</label><label><input type="radio" name="mode" value="own">My own piano</label></div><small>With your own piano, you play each note there and then say if you got it. The app does not listen.</small></fieldset>
+  <fieldset><legend>Session length</legend><div class="seg"><label><input type="radio" name="mins" value="1">1 min</label><label><input type="radio" name="mins" value="2">2 min</label><label><input type="radio" name="mins" value="5">5 min</label></div></fieldset>
+  <fieldset><legend>Sound</legend><div class="seg"><label><input type="radio" name="sound" value="on">On</label><label><input type="radio" name="sound" value="off">Off</label></div></fieldset>
+  <fieldset><legend>Appearance</legend><div class="seg"><label><input type="radio" name="theme" value="auto">Match device</label><label><input type="radio" name="theme" value="light">Light</label><label><input type="radio" name="theme" value="dark">Dark</label></div></fieldset>
+  <div class="row"><span>Check what I know<small>All 30 notes once, about a minute</small></span><button id="doCheck">Start</button></div>
+  <div class="row" id="moveRow"><span>Move to another device<small id="moveSay">Makes a link that carries your progress</small></span><button id="doMove">Get link</button></div>
+  <div class="row"><span>Start over<small id="wipeSay">Erases your progress on this device</small></span><button id="doWipe" class="warn">Erase</button></div>
+  <p class="fine">Your progress is stored only on this device. Piano sound: <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> Salamander Grand Piano by Alexander Holm, shortened and evened out. Clefs from the LilyPond music font.</p>
+  <p class="fine code"><a href="https://github.com/mason-spong/first-sight" target="_blank" rel="noopener">Source code on GitHub ↗</a></p>
+</div></dialog>
+<script src="glyphs.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
