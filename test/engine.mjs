@@ -25,4 +25,4 @@ for(const bad of ['','abc',btoa('[1]'),btoa('[1,[1,2],[],0]'),btoa('{"a":1}')]) 
 // scheduling
 let s=E.start(E.fresh()),t=new Date(2027,2,10,9).getTime(); const D=864e5,gap=[];
 for(let i=0;i<7;i++){E.record(s,'t14',true,1000,t); gap.push(Math.round((s.items.t14.due-E.dayStart(t))/D)); t=s.items.t14.due+9*36e5}
-console.log('\ngaps when always fast',gap.join()); E.record(s,'t14',false,1000,t); console.log('after a miss: back in',Math.round((s.items.t14.due-E.dayStart(t))/D),'day, level',s.items.t14.level); console.log('all assertions passed');
+console.log('\ngaps when always fast',gap.join()); E.record(s,'t14',false,1000,t); console.log('after a miss: back in',Math.round((s.items.t14.due-E.dayStart(t))/D),'day, level',s.items.t14.level); const read=f=>fs.readFileSync(new URL('../'+f,import.meta.url),'utf8'); assert.equal(/VERSION = (\d+)/.exec(read('app.js'))[1],/first-sight-(\d+)'/.exec(read('sw.js'))[1],'app.js and sw.js must carry the same version'); console.log('all assertions passed');

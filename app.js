@@ -2,6 +2,7 @@
 {
 'use strict';
 const E = Engine, $ = id => document.getElementById(id);
+const VERSION = 7; // the same number as CACHE in sw.js
 const app = $('app'), staff = $('staff'), piano = $('piano'), keysEl = $('keys'), strip = $('strip'), own = $('own'), panel = $('panel'), dlg = $('set'), skip = $('skip');
 const sayName = $('say').children[0], sayText = $('say').children[1];
 const framed = self !== top;
@@ -184,6 +185,7 @@ keysEl.addEventListener('pointerdown', ev => {
 
 /* ---------- practice ---------- */
 let run = null, q = null, phase = 'idle', hintT, tickT;
+let fresh = false, keep = false; // fresh: a newer version is ready. keep: something on screen would be lost by reloading.
 const say = (name, text, strong) => { sayName.textContent = name || ''; sayText.textContent = ''; if (strong) { const b = document.createElement('strong'); b.textContent = strong; sayText.append(b); } sayText.append(text || ''); };
 const secs = ms => (ms / 1000).toFixed(1) + ' s';
 const cap = s => s[0].toUpperCase() + s.slice(1);
@@ -193,6 +195,8 @@ const where = id => { // the same information the picture gives, for screen read
 };
 
 function begin(kind) {
+  if (fresh && kind === 'practice' && !listens() && !manual()) return location.reload(); // it opens straight into practice
+  keep = false;
   if (!state) state = E.fresh();
   E.start(state);
   const total = kind === 'check' ? 30 : +pref.mins * 60000;
@@ -302,7 +306,7 @@ skip.addEventListener('click', () => { if (phase !== 'ask') return; wake(); play
 
 function finish() {
   phase = 'idle'; clearTimeout(hintT); if (!run) return;
-  const r = run; run = null; q = null; target = null; rest();
+  keep = true; const r = run; run = null; q = null; target = null; rest();
   if (r.kind === 'check') {
     if (r.results.length) E.applyCheck(state, r.results, Date.now());
   }
@@ -600,7 +604,23 @@ function arrive() {
   }
   if (!state) hello(); else if (listens()) showMap(); else begin('practice'); // the microphone needs a tap first
 }
+// The app opens from the copy on the device, so a new version has to be swapped in: at once if nothing has been answered yet, otherwise after the round.
+function updates(sw) {
+  let had = !!sw.controller, reg, left = 0;
+  const swap = () => { if (fresh && !keep && !dlg.open && !mic && (!run || !listens() && !run.results.length && !run.times.length && !run.miss)) location.reload(); };
+  sw.addEventListener('controllerchange', () => { if (had) { fresh = true; swap(); } had = true; });
+  dlg.addEventListener('close', swap);
+  // A home-screen app can stay open for days, so look again each time it comes back.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { left = Date.now(); return; }
+    if (Date.now() - left > 60000) keep = false;
+    if (reg) reg.update().catch(() => {});
+    swap();
+  });
+  sw.register('sw.js').then(r => { reg = r; }).catch(() => {});
+}
 function offer(given) {
+  keep = true;
   const mine = state; state = given; const n = quick(), a = E.active(given).length; state = mine;
   panel.replaceChildren(
     el('h1', { textContent: 'Use the progress from this link?' }),
@@ -609,9 +629,11 @@ function offer(given) {
     el('button', { className: 'alt', textContent: 'Keep what is here', onclick: () => begin('practice') }));
   view('hello');
 }
+if (location.search === '?updated') history.replaceState(null, '', location.pathname + location.hash);
 arrive();
+$('ver').textContent = 'Version ' + VERSION;
 if (!framed) {
   if (!iOS) document.head.append(el('link', { rel: 'manifest', href: 'manifest.webmanifest' }));
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') updates(navigator.serviceWorker);
 }
 }
