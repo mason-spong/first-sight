@@ -1,6 +1,6 @@
 /* Keeps First Sight working offline. Everything is served from one saved copy, so files never mix versions.
    For every release, raise the number here and VERSION in app.js: that is what makes devices fetch the new copy. */
-const CACHE = 'first-sight-7';
+const CACHE = 'first-sight-8';
 const FILES = ['./', 'style.css', 'glyphs.js', 'engine.js', 'listen.js', 'app.js', 'piano.mp3', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {

@@ -1,5 +1,5 @@
 /* Hears which piano key was played. Pure number work: give it the latest stretch of sound, it says when a note starts and which key it was.
-   Phones lose most of the bass, so notes are recognised by the pattern of their overtones, not by the lowest frequency. */
+   Phones lose most of the bass, so notes are recognized by the pattern of their overtones, not by the lowest frequency. */
 const Ear = (() => {
   const LOW = 28, HIGH = 91; // keys considered, as MIDI numbers (E1 to G6)
   const fft = (re, im) => { // in place, length a power of two

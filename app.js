@@ -2,7 +2,7 @@
 {
 'use strict';
 const E = Engine, $ = id => document.getElementById(id);
-const VERSION = 7; // the same number as CACHE in sw.js
+const VERSION = 8; // the same number as CACHE in sw.js
 const app = $('app'), staff = $('staff'), piano = $('piano'), keysEl = $('keys'), strip = $('strip'), own = $('own'), panel = $('panel'), dlg = $('set'), skip = $('skip');
 const sayName = $('say').children[0], sayText = $('say').children[1];
 const framed = self !== top;
@@ -487,7 +487,7 @@ function drawMap() {
   s += `<line x1="1.7" x2="${W - .8}" y1="${base}" y2="${base}" stroke="var(--line)" stroke-width=".1"/><line x1="${x0 - 1}" x2="${W - .8}" y1="${q16}" y2="${q16}" stroke="var(--mute)" stroke-width=".07" stroke-dasharray=".3 .3"/>`;
   s += `<text x="1.7" y="${q16 + .35}" style="font:500 ${13 / sp}px -apple-system,Roboto,sans-serif;text-anchor:start;fill:var(--mute)">${(E.FAST / 1000).toFixed(1)} s</text>`;
   layer.innerHTML = s;
-  staff.setAttribute('aria-label', 'Your 30 notes from low C to high C, coloured by speed. ' + counts());
+  staff.setAttribute('aria-label', 'Your 30 notes from low C to high C, colored by speed. ' + counts());
 }
 const counts = () => { const c = { fast: 0, ok: 0, slow: 0, new: 0 }; E.NOTES.forEach(n => c[E.speed(state.items[n.id])]++); return `${c.fast} quick, ${c.ok} getting there, ${c.slow} slow, ${c.new} not started.`; };
 const quick = () => E.NOTES.filter(n => E.speed(state.items[n.id]) === 'fast').length;
@@ -537,7 +537,7 @@ function showMap(r) {
   if (chk) { const ok = r.results.filter(x => x.right); kids.push(el('div', { className: 'nums' }, cell(ok.length, 'of 30 right'), cell(ok.length ? secs(E.median(ok.map(x => x.ms))) : '–', 'typical time'), cell(quick(), 'already quick'))); }
   else if (did) kids.push(el('div', { className: 'nums' }, cell(r.times.length ? secs(E.median(r.times)) : '–', 'typical time'), cell(`${total - r.miss}/${total}`, 'right first try'), cell(quick(), 'of 30 quick')));
   else kids.push(el('div', { className: 'nums' }, cell(quick(), 'of 30 quick'), cell(act.length, 'started'), cell(last && last.ms ? secs(last.ms) : '–', 'last typical time')));
-  kids.push(el('button', { className: 'go', textContent: did ? 'Go again' : 'Practise', onclick: () => { wake(); begin('practice'); } }));
+  kids.push(el('button', { className: 'go', textContent: did ? 'Go again' : 'Practice', onclick: () => { wake(); begin('practice'); } }));
   if (did) kids.push(el('p', { textContent: 'Or play some new, easy music. That is where this pays off.' }));
   if (chk) kids.push(el('p', { textContent: 'Notes you missed will be taught a few at a time.' }));
   const tip = r && installTip(); if (tip) kids.push(tip);
